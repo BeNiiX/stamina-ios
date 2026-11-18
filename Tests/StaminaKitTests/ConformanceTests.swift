@@ -74,6 +74,7 @@ final class ConformanceTests: XCTestCase {
         XCTAssertEqual(extras["sdk_platform"] as? String, "ios")
         XCTAssertEqual(extras["sdk_version"] as? String, staminaSDKVersion)
         XCTAssertEqual(extras["app_version"] as? String, "1.0.0")
+        XCTAssertEqual(extras["environment"] as? String, "production")
         XCTAssertEqual(extras["att_status"] as? String, "not_determined")
         XCTAssertEqual(b["idfv"] as? String, "IDFV-CONFORMANCE")
         XCTAssertEqual(b["adservices_token"] as? String, "ADSERVICES-TOKEN")

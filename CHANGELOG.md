@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — 2026-11-06
+
+- `extras.environment` envoyé avec l'install : `production`, `testflight`, `debug` (build Xcode ou ad hoc)
+  ou `simulator`. Le dashboard ne compte que la production ; les installs de test restent visibles dans
+  Installs pour vérifier une intégration.
+
 ## 1.1.1 — 2026-10-19
 
 - Manifeste de confidentialité : `NSPrivacyTracking = false`, identifiant d'appareil et données

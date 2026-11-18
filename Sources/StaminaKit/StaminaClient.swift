@@ -6,7 +6,7 @@
 // jamais. Seul le réseau est asynchrone ; le drapeau `flushing` empêche deux envois simultanés.
 import Foundation
 
-public let staminaSDKVersion = "1.1.1"
+public let staminaSDKVersion = "1.2.0"
 
 actor StaminaClient {
     static let sessionTimeout: TimeInterval = 30 * 60
@@ -271,6 +271,7 @@ actor StaminaClient {
                 "att_status": s.attStatus.rawValue,
                 "app_version": s.appVersion ?? NSNull(),
                 "app_build": s.appBuild ?? NSNull(),
+                "environment": s.environment ?? NSNull(),
             ] as [String: Any],
         ]
         payload.merge(extra.mapValues { $0 ?? NSNull() }) { _, new in new }
@@ -428,6 +429,7 @@ actor StaminaClient {
         out["att_status"] = s.attStatus.rawValue
         out["app_version"] = s.appVersion ?? NSNull()
         out["app_build"] = s.appBuild ?? NSNull()
+        out["environment"] = s.environment ?? NSNull()
         out["has_adservices_token"] = s.adServicesToken != nil
         out["has_idfa"] = s.advertisingId != nil
         return out

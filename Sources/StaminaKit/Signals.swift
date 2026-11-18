@@ -24,6 +24,8 @@ struct CollectedSignals {
     var timezone: String?
     var appVersion: String?
     var appBuild: String?
+    /// « production », « testflight », « debug » ou « simulator » — voir `DeviceSignals.buildEnvironment`.
+    var environment: String?
     var bundleId: String?
     var webViewUserAgent: String?
     var vendorId: String?
@@ -88,6 +90,7 @@ final class DeviceSignals: SignalsProviding {
         let bundle = Bundle.main
         s.appVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         s.appBuild = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        s.environment = DeviceSignals.buildEnvironment
         s.bundleId = bundle.bundleIdentifier
         s.webViewUserAgent = await withTimeout(seconds: 4) { await DeviceSignals.readWebViewUserAgent() }
         s.attStatus = trackingStatus()
@@ -141,6 +144,19 @@ final class DeviceSignals: SignalsProviding {
     }
 
     /// « iPhone15,2 » — l'identifiant matériel exact. Sur simulateur uname renvoie l'archi du Mac.
+    /// Origine du build : le dashboard ne compte que la production.
+    /// Un build App Store ou TestFlight n'embarque pas de profil de provisionnement ; TestFlight se
+    /// reconnaît à son reçu sandbox. Avec profil : build Xcode ou ad hoc.
+    static let buildEnvironment: String = {
+        #if targetEnvironment(simulator)
+        return "simulator"
+        #else
+        if Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil { return "debug" }
+        if Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" { return "testflight" }
+        return "production"
+        #endif
+    }()
+
     static let modelIdentifier: String = {
         if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return simulated }
         var systemInfo = utsname()

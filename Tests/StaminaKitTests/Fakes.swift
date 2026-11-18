@@ -15,7 +15,7 @@ final class FakeSignals: SignalsProviding {
         s.colorScheme = "light"
         s.locale = "fr-FR"
         s.timezone = "Europe/Paris"
-        s.appVersion = "1.0.0"; s.appBuild = "1"; s.bundleId = "io.getstamina.conformance"
+        s.appVersion = "1.0.0"; s.appBuild = "1"; s.environment = "production"; s.bundleId = "io.getstamina.conformance"
         s.webViewUserAgent = "Mozilla/5.0 (conformance WebView)"
         s.vendorId = "IDFV-CONFORMANCE"
         s.attStatus = att
