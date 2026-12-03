@@ -24,8 +24,6 @@ struct CollectedSignals {
     var timezone: String?
     var appVersion: String?
     var appBuild: String?
-    /// « production », « testflight », « debug » ou « simulator » — voir `DeviceSignals.buildEnvironment`.
-    var environment: String?
     var bundleId: String?
     var webViewUserAgent: String?
     var vendorId: String?
@@ -55,6 +53,10 @@ struct CollectedSignals {
 /// Abstraction des signaux : `DeviceSignals` en production, un faux dans les tests de conformité.
 protocol SignalsProviding: AnyObject {
     func collect() async -> CollectedSignals
+    /// Environnement détecté automatiquement (§13, niveau 3) : `simulator`, `debug`, `testflight`, `production`.
+    func detectedEnvironment() -> String?
+    /// Environnement déclaré par un réglage de build (§13, niveau 2) : clé `StaminaEnvironment` de l'Info.plist.
+    func buildSettingEnvironment() -> String?
     func trackingStatus() -> TrackingStatus
     func requestTrackingAuthorization() async -> TrackingStatus
     /// IDFA si ATT autorisé et non tout-à-zéro, sinon nil.
@@ -90,7 +92,6 @@ final class DeviceSignals: SignalsProviding {
         let bundle = Bundle.main
         s.appVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         s.appBuild = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        s.environment = DeviceSignals.buildEnvironment
         s.bundleId = bundle.bundleIdentifier
         s.webViewUserAgent = await withTimeout(seconds: 4) { await DeviceSignals.readWebViewUserAgent() }
         s.attStatus = trackingStatus()
@@ -99,6 +100,12 @@ final class DeviceSignals: SignalsProviding {
             await Task.detached(priority: .utility) { try? AAAttribution.attributionToken() }.value
         }
         return s
+    }
+
+    func detectedEnvironment() -> String? { DeviceSignals.buildEnvironment }
+
+    func buildSettingEnvironment() -> String? {
+        Bundle.main.object(forInfoDictionaryKey: BuildEnvironment.infoPlistKey) as? String
     }
 
     func trackingStatus() -> TrackingStatus {
@@ -143,8 +150,7 @@ final class DeviceSignals: SignalsProviding {
         }
     }
 
-    /// « iPhone15,2 » — l'identifiant matériel exact. Sur simulateur uname renvoie l'archi du Mac.
-    /// Origine du build : le dashboard ne compte que la production.
+    /// Détection automatique de l'origine du build (§13, niveau 3) : le dashboard ne compte que la production.
     /// Un build App Store ou TestFlight n'embarque pas de profil de provisionnement ; TestFlight se
     /// reconnaît à son reçu sandbox. Avec profil : build Xcode ou ad hoc.
     static let buildEnvironment: String = {
@@ -157,6 +163,7 @@ final class DeviceSignals: SignalsProviding {
         #endif
     }()
 
+    /// « iPhone15,2 » — l'identifiant matériel exact. Sur simulateur uname renvoie l'archi du Mac.
     static let modelIdentifier: String = {
         if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return simulated }
         var systemInfo = utsname()

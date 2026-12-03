@@ -6,6 +6,10 @@ final class FakeSignals: SignalsProviding {
     var att: TrackingStatus = .notDetermined
     var adId: String? = "AAAAAAAA-1111-2222-3333-444444444444"
     var adServicesToken: String? = "ADSERVICES-TOKEN"
+    /// Le `D` du scénario S10 : la vraie détection, donc `simulator` sur le simulateur de test.
+    var detected: String? = DeviceSignals.buildEnvironment
+    /// Valeur de la clé Info.plist `StaminaEnvironment` (absente par défaut).
+    var buildSetting: String?
 
     func collect() async -> CollectedSignals {
         var s = CollectedSignals()
@@ -15,7 +19,7 @@ final class FakeSignals: SignalsProviding {
         s.colorScheme = "light"
         s.locale = "fr-FR"
         s.timezone = "Europe/Paris"
-        s.appVersion = "1.0.0"; s.appBuild = "1"; s.environment = "production"; s.bundleId = "io.getstamina.conformance"
+        s.appVersion = "1.0.0"; s.appBuild = "1"; s.bundleId = "io.getstamina.conformance"
         s.webViewUserAgent = "Mozilla/5.0 (conformance WebView)"
         s.vendorId = "IDFV-CONFORMANCE"
         s.attStatus = att
@@ -24,6 +28,8 @@ final class FakeSignals: SignalsProviding {
         return s
     }
 
+    func detectedEnvironment() -> String? { detected }
+    func buildSettingEnvironment() -> String? { buildSetting }
     func trackingStatus() -> TrackingStatus { att }
     func requestTrackingAuthorization() async -> TrackingStatus { att }
     func advertisingId() async -> String? { att == .authorized ? adId : nil }

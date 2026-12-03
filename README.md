@@ -10,7 +10,7 @@ Même comportement que les SDK STAMINA React Native, Android et Flutter (spécif
 `https://github.com/BeNiiX/stamina-ios.git` (ou dans `Package.swift`) :
 
 ```swift
-.package(url: "https://github.com/BeNiiX/stamina-ios.git", from: "1.1.1")
+.package(url: "https://github.com/BeNiiX/stamina-ios.git", from: "1.2.0")
 ```
 
 **CocoaPods** :
@@ -85,11 +85,56 @@ retour au premier plan et rattache l'IDFA à l'install dès qu'il est autorisé,
 (`NSUserTrackingUsageDescription` requis dans Info.plist) ; `Stamina.syncAdvertisingId()` force la
 relecture. Ni l'un ni l'autre n'est nécessaire.
 
+## Environnement
+
+Seuls les builds de **production** comptent dans les chiffres. Le SDK envoie l'environnement du build
+avec l'install, chaque lot d'événements et chaque `identify`. Sans rien faire, il le détecte :
+
+| Valeur détectée | Build |
+|---|---|
+| `simulator` | cible simulateur |
+| `debug` | build Xcode ou ad hoc (profil de provisionnement embarqué) |
+| `testflight` | TestFlight (reçu sandbox) |
+| `production` | App Store |
+
+Pour un build que rien ne distingue de la production sur l'appareil (recette, préprod distribuée par
+l'App Store ou en entreprise), déclarez-le. Deux façons, la première prioritaire sur la seconde :
+
+```swift
+// 1. Paramètre explicite : la variable d'environnement de votre app
+Stamina.configure(apiKey: "stam_ios_live_…", environment: AppConfig.environment) // "staging", "qa", "production"…
+```
+
+```
+// 2. Réglage de build, sans code — un fichier xcconfig par configuration
+// Staging.xcconfig
+STAMINA_ENVIRONMENT = staging
+// Release.xcconfig
+STAMINA_ENVIRONMENT = production
+```
+
+```xml
+<!-- Info.plist de l'app -->
+<key>StaminaEnvironment</key>
+<string>$(STAMINA_ENVIRONMENT)</string>
+```
+
+Valeur libre au format `[a-z0-9_-]{1,32}` (espaces et majuscules normalisés ; alias `prod` → `production`,
+`dev` / `development` → `debug`) : tout ce qui n'est pas `production` est un build de test. Une valeur
+absente, vide ou une variable non résolue (`$(STAMINA_ENVIRONMENT)` resté tel quel) est ignorée en
+silence : une configuration qui ne règle rien retombe sur le niveau suivant. Une valeur hors format est
+ignorée avec un avertissement `[STAMINA]`.
+
+**Garde-fou** : un build détecté `debug` ou `simulator` ne peut pas se déclarer `production` (variable
+figée dans le code, configuration de prod lancée depuis Xcode) : avertissement `[STAMINA]`, puis niveau
+suivant (l'Info.plist s'il déclare autre chose, sinon la valeur détectée).
+`Stamina.deviceInfo()["environment"]` donne la valeur retenue.
+
 ## API
 
 | Méthode | Rôle |
 |---|---|
-| `configure(apiKey:deviceUserId:customerUserId:autoTrackSessions:)` / `configure(StaminaConfig)` | Init non bloquante, idempotente |
+| `configure(apiKey:deviceUserId:customerUserId:autoTrackSessions:environment:)` / `configure(StaminaConfig)` | Init non bloquante, idempotente |
 | `deviceUserId()` | Id anonyme persisté (à partager avec RevenueCat) |
 | `sendEvent(_:subtype:params:)` | Événement ; `revenue`/`price` + `currency` pour le revenu |
 | `trackOnboardingStep(_:step:params:)` | Étape d'onboarding typée |
@@ -107,7 +152,7 @@ passent par un bus FIFO : l'ordre d'appel est l'ordre d'envoi.
 
 ## Comportement (identique aux autres SDK STAMINA)
 
-Install envoyé une fois (retry 30 s / 2 min / 10 min) · file persistée 500 événements, lots de 100,
+Install envoyé une fois (retry 30 s / 2 min / 10 min) · environnement du build envoyé avec chaque appel · file persistée 500 événements, lots de 100,
 timer 20 s, backoff 30 s → 5 min · sessions automatiques (nouvelle session après 30 min d'arrière-plan,
 `session_end` avec durée) · kill-switch uniquement sur 401/403 JSON du serveur · repli d'adresse
 `api.getstamina.io` → `stamina-tracker.stamina.workers.dev` · stockage `UserDefaults` suite
@@ -120,8 +165,8 @@ identité) · manifeste de confidentialité inclus (`PrivacyInfo.xcprivacy`).
 scripts/test.sh            # démarre le serveur de conformité, xcodebuild test sur le simulateur booté
 ```
 
-Tests : 5 unitaires (`EventsTests`) + 9 scénarios de conformité (`ConformanceTests`, faux signaux
-pour piloter ATT/IDFA, vrais UserDefaults/UIKit/WKWebView du simulateur). Le jeton AdServices et
+Tests : 11 unitaires (`EventsTests`, `EnvironmentTests`) + 10 scénarios de conformité, 16 tests
+(`ConformanceTests`, faux signaux pour piloter ATT/IDFA et l'environnement, vrais UIKit/WKWebView du simulateur). Le jeton AdServices et
 l'IDFA réels n'existent que sur appareil : à vérifier avec une vraie campagne Apple Search Ads
 (page Installs du dashboard → « Apple Search Ads · Certain »).
 

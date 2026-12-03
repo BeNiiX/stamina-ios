@@ -14,7 +14,8 @@ trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
 sleep 1
 
 cd "$ROOT"
-xcodebuild test -scheme StaminaKit -destination "id=$UDID" -derivedDataPath "$DD" \
-  STAMINA_CONFORMANCE_URL="http://127.0.0.1:$PORT" 2>&1 | tee /tmp/staminakit-test.log \
+# TEST_RUNNER_* : seul moyen de passer une variable d'environnement au processus de test.
+TEST_RUNNER_STAMINA_CONFORMANCE_URL="http://127.0.0.1:$PORT" \
+xcodebuild test -scheme StaminaKit -destination "id=$UDID" -derivedDataPath "$DD" 2>&1 | tee /tmp/staminakit-test.log \
   | grep -E "Test Case .* (passed|failed|skipped)|error:|TEST (SUCCEEDED|FAILED)|Executed" || true
 grep -q "TEST SUCCEEDED" /tmp/staminakit-test.log

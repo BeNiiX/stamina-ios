@@ -1,4 +1,4 @@
-// Scénarios de conformité S1…S9 (stamina-sdk-conformance/scenarios.md) — mêmes vérifications que le
+// Scénarios de conformité S1…S10 (stamina-sdk-conformance/scenarios.md) — mêmes vérifications que le
 // client React Native, exécutées sur le simulateur contre le serveur Node (scripts/test.sh le lance).
 import XCTest
 import UIKit
@@ -19,6 +19,8 @@ final class ConformanceTests: XCTestCase {
         storage.clear()
         signals.att = .notDetermined
         signals.adId = "AAAAAAAA-1111-2222-3333-444444444444"
+        signals.detected = DeviceSignals.buildEnvironment
+        signals.buildSetting = nil
         await Stamina.client._setStorage(storage)
         await Stamina.client._setSignals(signals)
         await Stamina.client._setNow { Date() }
@@ -34,9 +36,9 @@ final class ConformanceTests: XCTestCase {
 
     private var t0 = Date()
 
-    private func configure() {
+    private func configure(environment: String? = nil) {
         t0 = Date()
-        Stamina.configure(StaminaConfig(apiKey: apiKey, endpoint: server.base.absoluteString))
+        Stamina.configure(StaminaConfig(apiKey: apiKey, endpoint: server.base.absoluteString, environment: environment))
     }
 
     private func active() async {
@@ -74,7 +76,7 @@ final class ConformanceTests: XCTestCase {
         XCTAssertEqual(extras["sdk_platform"] as? String, "ios")
         XCTAssertEqual(extras["sdk_version"] as? String, staminaSDKVersion)
         XCTAssertEqual(extras["app_version"] as? String, "1.0.0")
-        XCTAssertEqual(extras["environment"] as? String, "production")
+        XCTAssertEqual(extras["environment"] as? String, "simulator", "environnement détecté (§13)")
         XCTAssertEqual(extras["att_status"] as? String, "not_determined")
         XCTAssertEqual(b["idfv"] as? String, "IDFV-CONFORMANCE")
         XCTAssertEqual(b["adservices_token"] as? String, "ADSERVICES-TOKEN")
@@ -258,5 +260,141 @@ final class ConformanceTests: XCTestCase {
         await sleepMs(300)
         let sizes = try await server.calls("/v1/sdk/events").map { (body($0)["events"] as? [[String: Any]])?.count ?? 0 }
         XCTAssertEqual(sizes, [100, 100, 50], "lots \(sizes)")
+    }
+
+    // ── S10 : environnement du build (§13) ─────────────────────────────────
+
+    /// `D` : l'environnement détecté par le cadre de test (simulateur).
+    private let D = "simulator"
+
+    /// Environnements vus par le serveur après un configure, un événement et un identify.
+    private func sentEnvironments(customer: String = "user-s10") async throws -> (install: String?, events: [String?], identify: [String?]) {
+        await sleepMs(400)
+        Stamina.sendEvent("login")
+        Stamina.setCustomerUserId(customer)
+        await sleepMs(600)
+        let installs = try await server.calls("/v1/sdk/install")
+        let batches = try await server.calls("/v1/sdk/events")
+        let identifies = try await server.calls("/v1/sdk/identify")
+        XCTAssertEqual(installs.count, 1, "un install")
+        XCTAssertFalse(batches.isEmpty, "au moins un lot d'événements")
+        XCTAssertFalse(identifies.isEmpty, "au moins un identify")
+        return (
+            (body(installs.first ?? [:])["extras"] as? [String: Any])?["environment"] as? String,
+            batches.map { body($0)["environment"] as? String },
+            identifies.map { body($0)["environment"] as? String }
+        )
+    }
+
+    private func assertEverywhere(_ expected: String, _ label: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let sent = try await sentEnvironments()
+        XCTAssertEqual(sent.install, expected, "\(label) : extras.environment de l'install", file: file, line: line)
+        XCTAssertTrue(sent.events.allSatisfy { $0 == expected }, "\(label) : lots d'événements \(sent.events)", file: file, line: line)
+        XCTAssertTrue(sent.identify.allSatisfy { $0 == expected }, "\(label) : identify \(sent.identify)", file: file, line: line)
+        let info = await Stamina.deviceInfo()
+        XCTAssertEqual(info["environment"] as? String, expected, "\(label) : deviceInfo()", file: file, line: line)
+    }
+
+    /// Repart d'un appareil neuf pour enchaîner plusieurs valeurs dans un même scénario.
+    private func restart() async throws {
+        await Stamina.destroy()
+        await Stamina.clearData()
+        storage.clear()
+        try await server.reset()
+    }
+
+    func testS10a_explicitNormalized() async throws {
+        XCTAssertEqual(signals.detected, D, "les tests tournent sur simulateur")
+        configure(environment: " Staging ")
+        try await assertEverywhere("staging", "explicite")
+    }
+
+    func testS10b_aliases() async throws {
+        configure(environment: "dev")
+        try await assertEverywhere("debug", "alias dev")
+        try await restart()
+        configure(environment: "development")
+        try await assertEverywhere("debug", "alias development")
+        // `prod` vaut `production` : visible sur un build que la détection ne dit pas de développement…
+        try await restart()
+        signals.detected = "testflight"
+        configure(environment: "prod")
+        try await assertEverywhere("production", "alias prod")
+        // …et soumis au garde-fou sur le simulateur.
+        try await restart()
+        signals.detected = D
+        configure(environment: "prod")
+        try await assertEverywhere(D, "alias prod sous garde-fou")
+    }
+
+    func testS10c_invalidIgnored() async throws {
+        for (i, invalid) in ["pré prod!", "", "$(STAMINA_ENVIRONMENT)"].enumerated() {
+            if i > 0 { try await restart() }
+            configure(environment: invalid)
+            try await assertEverywhere(D, "invalide \"\(invalid)\"")
+        }
+    }
+
+    func testS10d_productionGuard() async throws {
+        for (i, detected) in ["simulator", "debug"].enumerated() {
+            if i > 0 { try await restart() }
+            signals.detected = detected
+            configure(environment: "production")
+            try await assertEverywhere(detected, "garde-fou, détecté \(detected)")
+        }
+    }
+
+    func testS10e_detectedByDefault() async throws {
+        configure()
+        try await assertEverywhere(D, "sans option")
+    }
+
+    /// Niveau 2 (§13) : clé Info.plist `StaminaEnvironment`, entre l'explicite et la détection.
+    func testS10_buildSetting() async throws {
+        signals.buildSetting = "Staging"
+        configure()
+        try await assertEverywhere("staging", "Info.plist")
+        try await restart()
+        configure(environment: "qa")
+        try await assertEverywhere("qa", "explicite > Info.plist")
+        try await restart()
+        signals.buildSetting = "$(STAMINA_ENVIRONMENT)"
+        configure()
+        try await assertEverywhere(D, "variable de build non résolue")
+        try await restart()
+        signals.buildSetting = "production"
+        configure()
+        try await assertEverywhere(D, "garde-fou sur l'Info.plist")
+        try await restart()
+        signals.buildSetting = "staging"
+        configure(environment: "production")
+        try await assertEverywhere("staging", "garde-fou puis niveau suivant")
+    }
+
+    /// Recalculé à chaque configure(), jamais persisté ; l'identité en attente et la synchro IDFA le portent aussi.
+    func testS10_recomputedAndPendingIdentify() async throws {
+        configure(environment: "staging")
+        await sleepMs(400)
+        try await server.mode("offline")
+        Stamina.setCustomerUserId("user-pending")
+        await sleepMs(400)
+        XCTAssertEqual(storage.get(Keys.pendingCustomerId), "user-pending", "identité en attente")
+        await Stamina.destroy()
+        try await server.mode("ok")
+        try await server.reset()
+
+        signals.att = .authorized
+        configure(environment: "qa")
+        await sleepMs(700)
+        Stamina.sendEvent("login")
+        await sleepMs(500)
+        let identifies = try await server.calls("/v1/sdk/identify").map { body($0) }
+        XCTAssertTrue(identifies.contains { $0["customer_user_id"] as? String == "user-pending" }, "identité en attente renvoyée")
+        XCTAssertTrue(identifies.contains { $0["advertising_id"] as? String == signals.adId }, "synchro IDFA")
+        XCTAssertTrue(identifies.allSatisfy { $0["environment"] as? String == "qa" }, "identify : \(identifies)")
+        let batches = try await server.calls("/v1/sdk/events").map { body($0)["environment"] as? String }
+        XCTAssertFalse(batches.isEmpty)
+        XCTAssertTrue(batches.allSatisfy { $0 == "qa" }, "lots après reconfiguration : \(batches)")
+        XCTAssertFalse(Keys.all.contains { storage.get($0) == "qa" || storage.get($0) == "staging" }, "non persisté")
     }
 }

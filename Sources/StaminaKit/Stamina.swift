@@ -29,6 +29,13 @@ public struct StaminaConfig {
     public var adservicesToken: String?
     /// User-agent WebView si l'app le lit déjà elle-même (sinon collecté par le SDK).
     public var webviewUserAgent: String?
+    /// Environnement du build, quand l'app a sa propre variable (`"staging"`, `"qa"`, `"production"`…).
+    /// Prioritaire sur la clé `StaminaEnvironment` de l'Info.plist, elle-même prioritaire sur la détection
+    /// automatique (`simulator`, `debug`, `testflight`, `production`). Normalisé (espaces, minuscules,
+    /// alias `prod` → `production`, `dev` / `development` → `debug`) ; `nil` ou vide : niveau suivant ;
+    /// une valeur hors format `[a-z0-9_-]{1,32}` est ignorée avec un avertissement. Seul `production` compte dans les chiffres,
+    /// et un build Xcode ou simulateur ne peut pas se déclarer `production`.
+    public var environment: String?
     /// Réservé aux wrappers (Flutter, React Native) : valeur de `extras.sdk_platform`. Défaut `ios`.
     public var sdkPlatform: String = "ios"
 
@@ -40,7 +47,8 @@ public struct StaminaConfig {
         autoTrackSessions: Bool = true,
         advertisingId: String? = nil,
         adservicesToken: String? = nil,
-        webviewUserAgent: String? = nil
+        webviewUserAgent: String? = nil,
+        environment: String? = nil
     ) {
         self.apiKey = apiKey
         self.endpoint = endpoint
@@ -50,6 +58,7 @@ public struct StaminaConfig {
         self.advertisingId = advertisingId
         self.adservicesToken = adservicesToken
         self.webviewUserAgent = webviewUserAgent
+        self.environment = environment
     }
 }
 
@@ -102,8 +111,19 @@ public enum Stamina {
         bus.post { await $0.configure(config) }
     }
 
-    public static func configure(apiKey: String, deviceUserId: String? = nil, customerUserId: String? = nil, autoTrackSessions: Bool = true) {
-        configure(StaminaConfig(apiKey: apiKey, deviceUserId: deviceUserId, customerUserId: customerUserId, autoTrackSessions: autoTrackSessions))
+    /// `environment` : la variable d'environnement de l'app si elle en a une (`"staging"`, `"production"`…),
+    /// sinon la clé `StaminaEnvironment` de l'Info.plist puis la détection automatique — voir `StaminaConfig.environment`.
+    public static func configure(
+        apiKey: String,
+        deviceUserId: String? = nil,
+        customerUserId: String? = nil,
+        autoTrackSessions: Bool = true,
+        environment: String? = nil
+    ) {
+        configure(StaminaConfig(
+            apiKey: apiKey, deviceUserId: deviceUserId, customerUserId: customerUserId,
+            autoTrackSessions: autoTrackSessions, environment: environment
+        ))
     }
 
     /// L'id anonyme à partager avec RevenueCat (`Purchases.logIn`).
@@ -212,7 +232,7 @@ public enum Stamina {
     /// Vérification de connectivité (fonctionne même SDK désactivé).
     public static func sendTestEvent() async -> (success: Bool, message: String) { await client.sendTestEvent() }
 
-    /// Diagnostic : signaux collectés.
+    /// Diagnostic : signaux collectés, dont `environment` (valeur résolue, celle qui part au serveur).
     public static func deviceInfo() async -> [String: Any] { await client.deviceInfo() }
 
     /// Vide la file immédiatement (remet le backoff à zéro).

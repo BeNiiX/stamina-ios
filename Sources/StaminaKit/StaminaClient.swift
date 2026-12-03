@@ -26,6 +26,8 @@ actor StaminaClient {
     private(set) var disabled = false
     private var deviceUserId: String?
     private var sessionsEnabled = true
+    /// Environnement du build résolu (§13) : recalculé à chaque configure(), jamais persisté.
+    private var environment: String?
 
     private var flushing = false
     private var flushFailCount = 0
@@ -68,6 +70,7 @@ actor StaminaClient {
         storage.set(Keys.deviceId, id)
         deviceUserId = id
         sessionsEnabled = config.autoTrackSessions
+        environment = resolveEnvironment(explicit: config.environment)
         configured = true
 
         // install en arrière-plan avec retry/backoff
@@ -102,6 +105,22 @@ actor StaminaClient {
         }
         deviceUserId = id
         return id
+    }
+
+    private func resolveEnvironment(explicit: String?) -> String? {
+        BuildEnvironment.resolve(
+            explicit: explicit,
+            build: signals.buildSettingEnvironment(),
+            detected: signals.detectedEnvironment()
+        )
+    }
+
+    /// Corps d'un appel SDK avec `environment` au premier niveau (§13) ; clé absente si inconnu.
+    private func withEnvironment(_ body: [String: Any]) -> [String: Any] {
+        guard let environment else { return body }
+        var out = body
+        out["environment"] = environment
+        return out
     }
 
     static func userAgent() -> String {
@@ -200,10 +219,10 @@ actor StaminaClient {
             if queue.isEmpty { return }
             let batch = Array(queue.prefix(StaminaClient.batchSize))
             do {
-                let res = try await transport.request("/v1/sdk/events", method: "POST", body: [
+                let res = try await transport.request("/v1/sdk/events", method: "POST", body: withEnvironment([
                     "device_user_id": currentDeviceUserId(),
                     "events": batch,
-                ])
+                ]))
                 if res.ok {
                     flushFailCount = 0
                     nextFlushAllowedAt = .distantPast
@@ -271,7 +290,7 @@ actor StaminaClient {
                 "att_status": s.attStatus.rawValue,
                 "app_version": s.appVersion ?? NSNull(),
                 "app_build": s.appBuild ?? NSNull(),
-                "environment": s.environment ?? NSNull(),
+                "environment": environment ?? NSNull(),
             ] as [String: Any],
         ]
         payload.merge(extra.mapValues { $0 ?? NSNull() }) { _, new in new }
@@ -365,9 +384,9 @@ actor StaminaClient {
     @discardableResult
     private func identify(_ field: String, _ value: String, pendingKey: String) async -> Bool {
         guard !value.isEmpty, !disabled, let transport else { return false }
-        let res = try? await transport.request("/v1/sdk/identify", method: "POST", body: [
+        let res = try? await transport.request("/v1/sdk/identify", method: "POST", body: withEnvironment([
             "device_user_id": currentDeviceUserId(), field: value,
-        ])
+        ]))
         let ok = res?.ok ?? false
         if ok { storage.remove(pendingKey) } else { storage.set(pendingKey, value) }
         return ok
@@ -429,7 +448,8 @@ actor StaminaClient {
         out["att_status"] = s.attStatus.rawValue
         out["app_version"] = s.appVersion ?? NSNull()
         out["app_build"] = s.appBuild ?? NSNull()
-        out["environment"] = s.environment ?? NSNull()
+        // avant configure() : ce que donneraient l'Info.plist et la détection, sans valeur explicite
+        out["environment"] = (configured ? environment : resolveEnvironment(explicit: nil)) ?? NSNull()
         out["has_adservices_token"] = s.adServicesToken != nil
         out["has_idfa"] = s.advertisingId != nil
         return out
