@@ -13,10 +13,11 @@ Même comportement que les SDK STAMINA React Native, Android et Flutter (spécif
 .package(url: "https://github.com/BeNiiX/stamina-ios.git", from: "1.2.0")
 ```
 
-**CocoaPods** :
+**CocoaPods** — le dépôt central CocoaPods (trunk) n'accepte plus de nouveaux pods depuis le 02/12/2026 :
+StaminaKit s'installe directement depuis GitHub.
 
 ```ruby
-pod 'StaminaKit', '~> 1.0'
+pod 'StaminaKit', :git => 'https://github.com/BeNiiX/stamina-ios.git', :tag => 'v1.2.0'
 ```
 
 iOS 15+. Frameworks liés automatiquement : WebKit, AdSupport, AppTrackingTransparency, AdServices.

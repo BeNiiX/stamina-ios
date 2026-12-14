@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description      = 'Zero-dependency attribution SDK: AdServices (Apple Search Ads), IDFA after ATT, IDFV, WebView UA, persisted event queue, sessions. One line to integrate.'
   s.homepage         = 'https://getstamina.io'
   s.license          = { :type => 'MIT', :file => 'LICENSE' }
-  s.author           = { 'STAMINA' => 'hello@getstamina.io' }
+  s.author           = { 'STAMINA' => 'contact@getstamina.io' }
   s.source           = { :git => 'https://github.com/BeNiiX/stamina-ios.git', :tag => "v#{s.version}" }
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.9'
